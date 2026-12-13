@@ -51,7 +51,7 @@ h2{font-size:18px;margin:8px 0}
 <ul class="log" id="log"></ul>
 <p class="note">Bấm một dòng để nhảy tới nến đó. Kéo ngang để xem nến cũ, chụm hai ngón để phóng to.</p>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="lib/lightweight-charts.standalone.production.js"></script>
 <script>
 {
 let D={},IDX=null;const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -118,16 +118,15 @@ document.getElementById('st').textContent='Đang tải dữ liệu nhiều năm�
 // 🔐 10/12/2026: dữ liệu trên kho được mã hoá (AES-256-GCM, khoá PBKDF2-SHA256 từ mật khẩu). Mật khẩu chỉ giữ trong tab này.
 let AK=null;const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function moKhoa(pw,kj){const ck=typeof kj.check==='string'?JSON.parse(kj.check):kj.check;const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64d(kj.salt),iterations:kj.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);const t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(ck.iv)},k,b64d(ck.ct)));if(t!=='ok')throw new Error('sai');return k}
-async function getJ(u){const j=await (await fetch(u)).json();if(!j||j.enc!==1)return j;if(!AK)throw new Error('khoá');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(j.iv)},AK,b64d(j.ct));return JSON.parse(new TextDecoder().decode(pt))}
+async function getJ(u){const j=await (await fetch(u)).json();if(!j||j.enc!==1)throw new Error('chưa mã hoá');if(!AK)throw new Error('khoá');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(j.iv)},AK,b64d(j.ct));return JSON.parse(new TextDecoder().decode(pt))}
 function batDau(){getJ('data/index.json?t='+Date.now()).then(j=>{IDX=j;document.getElementById('upd').textContent='Bot cập nhật lúc '+j.time.slice(11)+' '+j.time.slice(8,10)+'/'+j.time.slice(5,7)+' · '+j.codes.length+' mã · chỉ quan sát, chưa đạt kiểm định';pick()}).catch(()=>{document.getElementById('st').textContent='Chưa có dữ liệu – chờ bot quét xong.'});}
 (async()=>{let kj=null;try{const r=await fetch('data/key.json?t='+Date.now());if(r.ok)kj=await r.json()}catch(e){}
-if(!kj)return batDau();
+if(!kj||!kj.salt||!kj.iter||!kj.check){document.getElementById('st').textContent='Không tải được khoá – thử tải lại trang sau.';return}
 const st=document.getElementById('st');const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:99';
 box.innerHTML='<form style="background:#1e222d;padding:20px;border-radius:10px;color:#ddd;font:15px sans-serif;max-width:300px"><div style="margin-bottom:10px">🔐 Nhập mật khẩu xem dữ liệu</div><input type="password" style="width:100%;padding:8px;font-size:16px" autocomplete="current-password"><div class="er" style="color:#f66;margin-top:6px;min-height:18px"></div><button style="margin-top:6px;padding:8px 16px">Mở</button></form>';
 document.body.appendChild(box);const f=box.querySelector('form'),inp=box.querySelector('input'),er=box.querySelector('.er');
-const thu=async pw=>{try{AK=await moKhoa(pw,kj);try{sessionStorage.setItem('wpw',pw)}catch(e){}box.remove();batDau();return true}catch(e){return false}};
-let luu=null;try{luu=sessionStorage.getItem('wpw')}catch(e){}
-if(luu&&await thu(luu))return;
+const thu=async pw=>{try{AK=await moKhoa(pw,kj);box.remove();batDau();return true}catch(e){return false}};
+try{sessionStorage.removeItem('wpw')}catch(e){}
 f.onsubmit=async ev=>{ev.preventDefault();er.textContent='Đang mở…';if(!await thu(inp.value))er.textContent='Sai mật khẩu'};inp.focus()})();
 }
 </script>
